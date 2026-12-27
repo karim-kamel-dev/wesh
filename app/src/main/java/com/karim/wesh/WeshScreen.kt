@@ -24,9 +24,12 @@ import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -273,11 +276,17 @@ private fun MicButton(listening: Boolean, busy: Boolean, onClick: () -> Unit) {
 fun SettingsDialog(
     gemini: String,
     groq: String,
-    onSave: (String, String) -> Unit,
+    voiceId: String,
+    ratePercent: Int,
+    edgeEnabled: Boolean,
+    onSave: (String, String, String, Int, Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
     var geminiText by remember { mutableStateOf(gemini) }
     var groqText by remember { mutableStateOf(groq) }
+    var voice by remember { mutableStateOf(voiceId) }
+    var rate by remember { mutableStateOf(ratePercent) }
+    var edge by remember { mutableStateOf(edgeEnabled) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -285,6 +294,36 @@ fun SettingsDialog(
         title = { Text("الإعدادات", color = TextPrimary, fontSize = 18.sp) },
         text = {
             Column {
+                Text("الصوت", fontSize = 12.sp, color = TextSecondary)
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    EdgeVoice.ALL.forEach { option ->
+                        FilterChip(
+                            selected = voice == option.id,
+                            onClick = { voice = option.id },
+                            label = { Text(option.label, fontSize = 12.sp) },
+                            modifier = Modifier.padding(end = 8.dp)
+                        )
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "سرعة الكلام: ${if (rate >= 0) "+" else ""}$rate%",
+                    fontSize = 11.sp,
+                    color = TextSecondary
+                )
+                Slider(
+                    value = rate.toFloat(),
+                    onValueChange = { rate = it.toInt() },
+                    valueRange = -30f..30f,
+                    steps = 5
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Switch(checked = edge, onCheckedChange = { edge = it })
+                    Spacer(Modifier.width(8.dp))
+                    Text("صوت إيدج العصبي (أحسن صوت، محتاج نت)", fontSize = 11.sp, color = TextSecondary)
+                }
+                Spacer(Modifier.height(14.dp))
                 Text("مفتاح Gemini", fontSize = 12.sp, color = TextSecondary)
                 OutlinedTextField(
                     value = geminiText,
@@ -312,7 +351,7 @@ fun SettingsDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(geminiText, groqText) }) {
+            TextButton(onClick = { onSave(geminiText, groqText, voice, rate, edge) }) {
                 Text("حفظ", color = Accent)
             }
         },

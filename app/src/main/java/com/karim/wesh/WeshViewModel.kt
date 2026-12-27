@@ -24,12 +24,17 @@ class WeshViewModel(app: Application) : AndroidViewModel(app) {
 
     private val history = mutableListOf<ChatLine>()
 
+    private val edgePlayer by lazy { EdgeTtsPlayer(getApplication()) }
+    private var speakJob: kotlinx.coroutines.Job? = null
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var pendingSpeech: String? = null
 
     val geminiKey: String get() = prefs.geminiKey
     val groqKey: String get() = prefs.groqKey
+    val voiceId: String get() = prefs.voiceId
+    val ratePercent: Int get() = prefs.ratePercent
+    val edgeEnabled: Boolean get() = prefs.edgeEnabled
 
     init {
         startTts()
@@ -78,9 +83,12 @@ class WeshViewModel(app: Application) : AndroidViewModel(app) {
         })
     }
 
-    fun saveKeys(gemini: String, groq: String) {
+    fun saveKeys(gemini: String, groq: String, voice: String, rate: Int, edge: Boolean) {
         prefs.geminiKey = gemini.trim()
         prefs.groqKey = groq.trim()
+        prefs.voiceId = voice
+        prefs.ratePercent = rate
+        prefs.edgeEnabled = edge
         _state.update { it.copy(needsKey = !prefs.hasKey, error = null) }
     }
 
@@ -150,7 +158,33 @@ class WeshViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** صوت إيدج الأول، ولو فشل أو النت قطع يرجع لصوت أندرويد. */
     private fun speak(text: String) {
+        speakJob?.cancel()
+        if (!prefs.edgeEnabled) {
+            androidSpeak(text)
+            return
+        }
+        speakJob = viewModelScope.launch {
+            try {
+                val bytes = EdgeTts().synthesize(text, EdgeVoice.byId(prefs.voiceId), prefs.ratePercent)
+                edgePlayer.play(
+                    bytes = bytes,
+                    onStart = { _state.update { s -> s.copy(status = Status.SPEAKING, error = null) } },
+                    onDone = { _state.update { s -> s.copy(status = Status.IDLE) } },
+                    onError = { message ->
+                        _state.update { s -> s.copy(error = message) }
+                        androidSpeak(text)
+                    }
+                )
+            } catch (e: Exception) {
+                _state.update { s -> s.copy(error = "إيدج مش راضي، بستخدم صوت الجهاز") }
+                androidSpeak(text)
+            }
+        }
+    }
+
+    private fun androidSpeak(text: String) {
         val engine = tts
         if (engine == null || !ttsReady) {
             pendingSpeech = text
@@ -161,11 +195,14 @@ class WeshViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun stopSpeaking() {
+        speakJob?.cancel()
+        edgePlayer.stop()
         tts?.stop()
         _state.update { it.copy(status = Status.IDLE) }
     }
 
     override fun onCleared() {
+        edgePlayer.stop()
         tts?.stop()
         tts?.shutdown()
         tts = null

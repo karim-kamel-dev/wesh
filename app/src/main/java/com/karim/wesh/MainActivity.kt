@@ -90,8 +90,11 @@ class MainActivity : ComponentActivity() {
                             SettingsDialog(
                                 gemini = viewModel.geminiKey,
                                 groq = viewModel.groqKey,
-                                onSave = { gemini, groq ->
-                                    viewModel.saveKeys(gemini, groq)
+                                voiceId = viewModel.voiceId,
+                                ratePercent = viewModel.ratePercent,
+                                edgeEnabled = viewModel.edgeEnabled,
+                                onSave = { gemini, groq, voice, rate, edge ->
+                                    viewModel.saveKeys(gemini, groq, voice, rate, edge)
                                     showSettings = false
                                 },
                                 onDismiss = { showSettings = false }
